@@ -4562,7 +4562,9 @@ struct S3ControllerTests {
         try await withApp { app in
             try await createBucket(app, bucketName: bucketName)
 
-            for subresource in ["website", "encryption", "acl"] {
+            for subresource in [
+                "website", "encryption", "acl", "versioning", "location", "notification",
+            ] {
                 let signed = signedHeaders(
                     for: .DELETE, path: "/\(bucketName)", query: subresource)
                 try await app.test(
@@ -4596,7 +4598,7 @@ struct S3ControllerTests {
         try await withApp { app in
             try await createBucket(app, bucketName: bucketName)
 
-            for subresource in ["acl", "encryption", "website"] {
+            for subresource in ["acl", "encryption", "website", "delete"] {
                 let signed = signedHeaders(
                     for: .GET, path: "/\(bucketName)", query: subresource)
                 try await app.test(
@@ -4620,17 +4622,19 @@ struct S3ControllerTests {
             try await createBucket(app, bucketName: bucketName)
 
             let body = Data("<AccessControlPolicy/>".utf8)
-            let signed = signedHeaders(
-                for: .PUT, path: "/\(bucketName)", query: "acl", body: body)
-            try await app.test(
-                .PUT, "/\(bucketName)?acl",
-                beforeRequest: { req in
-                    req.headers.add(contentsOf: signed)
-                    req.body = ByteBuffer(data: body)
-                },
-                afterResponse: { res in
-                    #expect(res.status == .notImplemented)
-                })
+            for subresource in ["acl", "location", "versions"] {
+                let signed = signedHeaders(
+                    for: .PUT, path: "/\(bucketName)", query: subresource, body: body)
+                try await app.test(
+                    .PUT, "/\(bucketName)?\(subresource)",
+                    beforeRequest: { req in
+                        req.headers.add(contentsOf: signed)
+                        req.body = ByteBuffer(data: body)
+                    },
+                    afterResponse: { res in
+                        #expect(res.status == .notImplemented, "\(subresource)")
+                    })
+            }
         }
     }
 
@@ -4644,18 +4648,20 @@ struct S3ControllerTests {
 
             let retention = Data(
                 "<Retention><Mode>COMPLIANCE</Mode></Retention>".utf8)
-            let signed = signedHeaders(
-                for: .PUT, path: "/\(bucketName)/backup.vbk", query: "retention",
-                body: retention)
-            try await app.test(
-                .PUT, "/\(bucketName)/backup.vbk?retention",
-                beforeRequest: { req in
-                    req.headers.add(contentsOf: signed)
-                    req.body = ByteBuffer(data: retention)
-                },
-                afterResponse: { res in
-                    #expect(res.status == .notImplemented)
-                })
+            for subresource in ["retention", "versioning", "uploads"] {
+                let signed = signedHeaders(
+                    for: .PUT, path: "/\(bucketName)/backup.vbk", query: subresource,
+                    body: retention)
+                try await app.test(
+                    .PUT, "/\(bucketName)/backup.vbk?\(subresource)",
+                    beforeRequest: { req in
+                        req.headers.add(contentsOf: signed)
+                        req.body = ByteBuffer(data: retention)
+                    },
+                    afterResponse: { res in
+                        #expect(res.status == .notImplemented, "\(subresource)")
+                    })
+            }
 
             let getSigned = signedHeaders(
                 for: .GET, path: "/\(bucketName)/backup.vbk")
@@ -4679,17 +4685,19 @@ struct S3ControllerTests {
             try await putObject(
                 app, bucketName: bucketName, key: "backup.vbk", content: "original")
 
-            let signed = signedHeaders(
-                for: .GET, path: "/\(bucketName)/backup.vbk", query: "acl")
-            try await app.test(
-                .GET, "/\(bucketName)/backup.vbk?acl",
-                beforeRequest: { req in
-                    req.headers.add(contentsOf: signed)
-                },
-                afterResponse: { res in
-                    #expect(res.status == .notImplemented)
-                    #expect(!res.body.string.contains("original"))
-                })
+            for subresource in ["acl", "versioning", "uploads"] {
+                let signed = signedHeaders(
+                    for: .GET, path: "/\(bucketName)/backup.vbk", query: subresource)
+                try await app.test(
+                    .GET, "/\(bucketName)/backup.vbk?\(subresource)",
+                    beforeRequest: { req in
+                        req.headers.add(contentsOf: signed)
+                    },
+                    afterResponse: { res in
+                        #expect(res.status == .notImplemented, "\(subresource)")
+                        #expect(!res.body.string.contains("original"), "\(subresource)")
+                    })
+            }
         }
     }
 
@@ -4701,16 +4709,18 @@ struct S3ControllerTests {
             try await putObject(
                 app, bucketName: bucketName, key: "backup.vbk", content: "original")
 
-            let signed = signedHeaders(
-                for: .DELETE, path: "/\(bucketName)/backup.vbk", query: "retention")
-            try await app.test(
-                .DELETE, "/\(bucketName)/backup.vbk?retention",
-                beforeRequest: { req in
-                    req.headers.add(contentsOf: signed)
-                },
-                afterResponse: { res in
-                    #expect(res.status == .notImplemented)
-                })
+            for subresource in ["retention", "uploads"] {
+                let signed = signedHeaders(
+                    for: .DELETE, path: "/\(bucketName)/backup.vbk", query: subresource)
+                try await app.test(
+                    .DELETE, "/\(bucketName)/backup.vbk?\(subresource)",
+                    beforeRequest: { req in
+                        req.headers.add(contentsOf: signed)
+                    },
+                    afterResponse: { res in
+                        #expect(res.status == .notImplemented, "\(subresource)")
+                    })
+            }
 
             let headSigned = signedHeaders(
                 for: .HEAD, path: "/\(bucketName)/backup.vbk")
